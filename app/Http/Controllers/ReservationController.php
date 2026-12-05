@@ -172,6 +172,13 @@ final class ReservationController extends Controller
         }
     }
 
+    public function confirmPickup(Reservation $reservation): RedirectResponse
+    {
+        $this->reservationService->confirmPickup($reservation);
+
+        return redirect()->route('reservations.index')->with('success', 'Book pickup confirmed.');
+    }
+
     /**
      * Extend reservation
      */

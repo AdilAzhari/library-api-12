@@ -45,6 +45,7 @@ Route::prefix('admin')->as('admin.')
 
         // Books
         Route::resource('/books', AdminBookController::class)->except(['show']);
+        Route::post('/books/{book}/copies', [AdminBookController::class, 'storeCopy'])->name('books.copies.store');
 
         // Borrowings
 

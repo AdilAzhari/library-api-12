@@ -6,6 +6,8 @@ namespace App\GraphQL\Mutations;
 
 use App\Models\Book;
 use GraphQL\Type\Definition\Type;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Rebing\GraphQL\Support\Facades\GraphQL;
 use Rebing\GraphQL\Support\Mutation;
 
@@ -33,19 +35,27 @@ final class CreateBookMutation extends Mutation
                 'description' => 'Author of the book',
             ],
             'publication_year' => [
-                'type' => Type::int(),
+                'type' => Type::nonNull(Type::int()),
                 'description' => 'Year of publication',
+            ],
+            'genre_id' => [
+                'type' => Type::nonNull(Type::id()),
+                'description' => 'ID of an existing library genre',
             ],
         ];
     }
 
     public function resolve($root, $args)
     {
-        return Book::create([
-            'title' => $args['title'],
-            'author' => $args['author'],
-            'publication_year' => $args['publication_year'] ?? null,
-            'status' => 'available', // Default status
-        ]);
+        Gate::authorize('create', Book::class);
+
+        $book = Validator::make($args, [
+            'title' => ['required', 'string', 'max:255'],
+            'author' => ['required', 'string', 'max:255'],
+            'publication_year' => ['required', 'integer', 'min:1900', 'max:'.now()->year],
+            'genre_id' => ['required', 'integer', 'exists:genres,id'],
+        ])->validate();
+
+        return Book::query()->create($book);
     }
 }

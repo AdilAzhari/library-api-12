@@ -44,7 +44,7 @@ final class BookController extends Controller
         ]);
 
         try {
-            $locale = $request->header('Accept-Language', 'en');
+            $locale = strtolower(explode('_', $request->getLanguages()[0] ?? 'en', 2)[0]);
 
             if (! in_array($locale, ['en', 'ar'])) {
                 $locale = 'en';
@@ -130,7 +130,7 @@ final class BookController extends Controller
         ]);
 
         try {
-            $locale = $request->header('Accept-Language', 'en');
+            $locale = strtolower(explode('_', $request->getLanguages()[0] ?? 'en', 2)[0]);
 
             if ($locale !== 'en') {
                 $book->title = $this->translationService->translate($book->title, $locale);

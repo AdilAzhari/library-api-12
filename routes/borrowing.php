@@ -2,10 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Http\Controllers\BookController;
 use App\Http\Controllers\BorrowController;
 use App\Http\Controllers\ReadingListController;
-use App\Http\Controllers\ReviewController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -15,19 +13,6 @@ use Illuminate\Support\Facades\Route;
 | Routes related to the book borrowing workflow including discovery,
 | borrowing process, and borrow management.
 */
-
-// Book Discovery Flow
-Route::prefix('books')->name('books.')->group(function (): void {
-    Route::get('/', [BookController::class, 'index'])->name('index');
-
-    Route::get('/{book}', [BookController::class, 'show'])
-        ->middleware(['overdue.check'])
-        ->name('show');
-
-    // Book reviews (integrated with borrowing flow)
-    Route::post('/{book}/reviews', [ReviewController::class, 'store'])
-        ->name('reviews.store');
-});
 
 // Borrowing Workflow
 Route::prefix('borrows')->name('borrows.')->group(function (): void {

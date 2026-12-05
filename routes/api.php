@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ReadingListController;
 use App\Http\Controllers\Api\ReservationController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\SearchController;
+use App\Models\Book;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -160,7 +161,11 @@ Route::prefix('public')->name('api.public.')->group(function (): void {
     // Legacy routes for backward compatibility
     Route::prefix('v1')->name('v1.')->group(function (): void {
         // Books CRUD routes
-        Route::apiResource('books', BookController::class)->middleware('auth:sanctum');
+        Route::apiResource('books', BookController::class)
+            ->middleware('auth:sanctum')
+            ->middlewareFor('store', 'can:create,'.Book::class)
+            ->middlewareFor('update', 'can:update,book')
+            ->middlewareFor('destroy', 'can:delete,book');
 
         Route::post('/borrow', [BorrowController::class, 'borrowBook'])->middleware('auth:sanctum')->name('borrow.book');
         Route::post('/return', [BorrowController::class, 'returnBook'])->middleware('auth:sanctum')->name('return.book');

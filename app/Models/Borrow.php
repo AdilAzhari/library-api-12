@@ -16,7 +16,7 @@ final class Borrow extends Model
     use HasFactory;
 
     protected $fillable = [
-        'book_id', 'user_id', 'borrowed_at',
+        'book_id', 'book_copy_id', 'user_id', 'borrowed_at',
         'due_date', 'returned_at', 'renewal_count', 'late_fee', 'notes',
     ];
 

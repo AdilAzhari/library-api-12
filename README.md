@@ -2,8 +2,8 @@
 
 A comprehensive library management system built with Laravel, Inertia.js, Vue.js, and TypeScript. This modern system provides a complete solution for managing books, users, borrowing, reservations, and library operations with advanced search capabilities, role-based access control, and real-time notifications.
 
-[![Laravel Version](https://img.shields.io/badge/Laravel-11.x-orange.svg)](https://laravel.com)
-[![PHP Version](https://img.shields.io/badge/PHP-8.2%2B-purple.svg)](https://php.net)
+[![Laravel Version](https://img.shields.io/badge/Laravel-12.x-orange.svg)](https://laravel.com)
+[![PHP Version](https://img.shields.io/badge/PHP-8.4%2B-purple.svg)](https://php.net)
 [![Vue.js](https://img.shields.io/badge/Vue.js-3.x-green.svg)](https://vuejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg)](https://www.typescriptlang.org)
 [![Inertia.js](https://img.shields.io/badge/Inertia.js-1.x-purple.svg)](https://inertiajs.com)
@@ -58,9 +58,9 @@ A comprehensive library management system built with Laravel, Inertia.js, Vue.js
 ## 🛠 Requirements
 
 ### System Requirements
-- **PHP**: 8.2 or higher
+- **PHP**: 8.4 or higher
 - **Composer**: 2.0 or higher
-- **Node.js**: 18.0 or higher
+- **Node.js**: 24 (used in CI)
 - **NPM/Yarn**: Latest stable version
 - **Database**: MySQL 8.0+ or PostgreSQL 13+
 - **Redis**: 6.0+ (for caching and queues)
@@ -94,7 +94,7 @@ cd library-api-12
 composer install
 
 # Install Node.js dependencies
-npm install
+npm ci
 ```
 
 ### 3. Environment Configuration
@@ -108,17 +108,9 @@ php artisan key:generate
 
 ### 4. Database Setup
 ```bash
-# Configure database in .env file
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=library_management
-DB_USERNAME=your_username
-DB_PASSWORD=your_password
-
-# Run migrations and seeders
+# Create the default local SQLite database
+php -r "file_exists('database/database.sqlite') || touch('database/database.sqlite');"
 php artisan migrate
-php artisan db:seed
 ```
 
 ### 5. Search Engine Setup (Optional)
@@ -152,10 +144,25 @@ npm run dev
 
 Visit `http://localhost:8000` to access the application.
 
-### 8. Default Admin Account
-```
-Email: admin@library.com
-Password: password
+### Physical copies and reservation holds
+
+Use **Admin → Books → Edit** to register each copy's barcode and shelf location.
+Titles with registered copies use copy-level availability. Before registering the
+first copy of an existing title, return any open loan that has no copy assigned.
+
+In **Admin → Borrowings**, select the title and member and enter the copy barcode
+to check out that copy. If every copy is out, members can join the reservation
+queue. Returning a copy holds it for the earliest eligible request. Staff can
+complete pickup under **Admin → Reservations**.
+
+Run the Laravel scheduler (locally, `php artisan schedule:work`) to release
+expired holds and move the queue forward without waiting for a checkout. The
+local mailer writes pickup messages to the log. For delivery in a deployed
+environment, configure mail and run a queue worker if using an asynchronous queue.
+
+### 8. Run the automated tests
+```bash
+composer test
 ```
 
 ---

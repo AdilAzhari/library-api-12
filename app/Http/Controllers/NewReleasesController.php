@@ -16,7 +16,7 @@ final class NewReleasesController extends Controller
     /**
      * Display new releases with filtering options
      */
-    public function index(Request $request): Response
+    public function index(Request $request): Response|\Illuminate\Http\RedirectResponse
     {
         try {
             $perPage = $request->integer('per_page', 12);
@@ -27,7 +27,7 @@ final class NewReleasesController extends Controller
             $timeframe = $request->input('timeframe', '30'); // days
 
             // Build query for new releases (books added within timeframe)
-            $query = App\Models\Book::query()->with(['activeBorrow', 'activeReservation', 'reviews', 'genre'])
+            $query = Book::query()->with(['activeBorrow', 'activeReservation', 'reviews', 'genre'])
                 ->where('created_at', '>=', now()->subDays((int) $timeframe));
 
             // Apply genre filter
@@ -110,7 +110,7 @@ final class NewReleasesController extends Controller
     private function getMostPopularNewGenre(string $timeframe): ?array
     {
         try {
-            $result = App\Models\Book::query()->with('genre')
+            $result = Book::query()->with('genre')
                 ->where('created_at', '>=', now()->subDays((int) $timeframe))
                 ->whereNotNull('genre_id')
                 ->selectRaw('genre_id, COUNT(*) as count')

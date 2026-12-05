@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Borrow;
 use App\Models\Fine;
+use App\Models\ReadingList;
 use App\Models\Reservation;
 use Closure;
 use Illuminate\Http\Request;
@@ -50,10 +51,10 @@ final class VerifyOwnership
         // If we get an ID instead of a model instance, fetch the model
         if (is_numeric($resource)) {
             $resource = match ($model) {
-                'borrow' => App\Models\Borrow::query()->findOrFail($resource),
-                'reservation' => App\Models\Reservation::query()->findOrFail($resource),
-                'fine' => App\Models\Fine::query()->findOrFail($resource),
-                'reading-list', 'readingList' => App\Models\ReadingList::query()->findOrFail($resource),
+                'borrow' => Borrow::query()->findOrFail($resource),
+                'reservation' => Reservation::query()->findOrFail($resource),
+                'fine' => Fine::query()->findOrFail($resource),
+                'reading-list', 'readingList' => ReadingList::query()->findOrFail($resource),
                 default => throw new InvalidArgumentException("Unknown model for ownership verification: {$model}")
             };
         }
@@ -78,7 +79,7 @@ final class VerifyOwnership
             case 'reservation':
                 // Ensure reservation is in correct state for pickup
                 if ($request->route()->getActionMethod() === 'confirmPickup') {
-                    if ($resource->status !== 'ready') {
+                    if ($resource->book_copy_id === null || ! $resource->isActive()) {
                         return redirect()->route('reservations.index')
                             ->with('error', 'This reservation is not ready for pickup.');
                     }

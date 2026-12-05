@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\DTO\BorrowBookDTO;
+use App\DTO\ReturnBookDTO;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreBorrowRequest;
 use App\Models\Book;
 use App\Models\Borrow;
 use App\Models\User;
+use App\Services\BorrowingService;
+use App\Services\CopyCirculation;
 use Carbon\Carbon;
 use Inertia\Inertia;
+use Illuminate\Validation\ValidationException;
 
 final class AdminBorrowingController extends Controller
 {
@@ -71,8 +76,24 @@ final class AdminBorrowingController extends Controller
         ]);
     }
 
-    public function store(StoreBorrowRequest $request)
+    public function store(StoreBorrowRequest $request, CopyCirculation $circulation)
     {
+        $data = $request->validated();
+        $book = Book::query()->findOrFail($data['book_id']);
+        if ($book->copies()->exists()) {
+            $circulation->checkout(new BorrowBookDTO(
+                (int) $data['book_id'],
+                (int) $data['user_id'],
+                $data['borrowed_at'] ?? null,
+                $data['due_date'] ?? null,
+            ), $data['barcode'] ?? null);
+
+            return redirect()->route('admin.borrowings.index')->with('success', 'Book checked out successfully');
+        }
+        if (isset($data['barcode'])) {
+            throw ValidationException::withMessages(['barcode' => 'This title has no registered physical copies.']);
+        }
+
         $borrowing = Borrow::query()->create([
             'book_id' => $request->book_id,
             'user_id' => $request->user_id,
@@ -93,7 +114,7 @@ final class AdminBorrowingController extends Controller
 
         $availableBooks = $searchQuery
             ? Book::search($searchQuery)->where('available', true)->get()
-            : Book::query()->available()->get();
+            : Book::query()->available()->orWhereHas('copies')->get();
 
         return Inertia::render('Admin/Borrowings/Create', [
             'availableBooks' => $availableBooks,
@@ -102,8 +123,14 @@ final class AdminBorrowingController extends Controller
         ]);
     }
 
-    public function markReturned(Borrow $borrowing)
+    public function markReturned(Borrow $borrowing, BorrowingService $service)
     {
+        if ($borrowing->book_copy_id !== null) {
+            $service->returnBook(new ReturnBookDTO($borrowing->id, $borrowing->book_id, $borrowing->user_id));
+
+            return back()->with('success', 'Book marked as returned');
+        }
+
         $borrowing->update([
             'returned_at' => now(),
         ]);
@@ -128,6 +155,9 @@ final class AdminBorrowingController extends Controller
 
     public function destroy(Borrow $borrowing)
     {
+        if ($borrowing->book_copy_id !== null) {
+            throw ValidationException::withMessages(['borrow' => 'Copy-linked loans are retained in circulation history.']);
+        }
         if (! $borrowing->returned_at) {
             $borrowing->book->update(['status' => 'available']);
         }

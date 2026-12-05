@@ -31,7 +31,10 @@ final class BorrowingService
 
         try {
             return DB::transaction(function () use ($dto) {
-                $book = Book::query()->findOrFail($dto->bookId);
+                $book = Book::query()->lockForUpdate()->findOrFail($dto->bookId);
+                if ($book->copies()->exists()) {
+                    return app(CopyCirculation::class)->checkout($dto);
+                }
                 $user = User::query()->findOrFail($dto->userId);
 
                 $this->validateBorrow($book, $user);
@@ -82,6 +85,7 @@ final class BorrowingService
 
         try {
             return DB::transaction(function () use ($dto) {
+                $book = Book::query()->lockForUpdate()->findOrFail($dto->bookId);
                 $borrow = Borrow::query()->where('id', $dto->borrowId)
                     ->where('book_id', $dto->bookId)
                     ->where('user_id', $dto->userId)
@@ -96,7 +100,11 @@ final class BorrowingService
                     'notes' => $dto->notes ?? null,
                 ]);
 
-                $this->updateBookStatus($borrow->book, BookStatus::AVAILABLE);
+                if ($borrow->book_copy_id !== null) {
+                    app(CopyCirculation::class)->refreshHolds($book);
+                } else {
+                    $this->updateBookStatus($book, BookStatus::AVAILABLE);
+                }
 
                 event(new BookReturned($borrow));
 
