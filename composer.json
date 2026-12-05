@@ -9,7 +9,7 @@
     ],
     "license": "MIT",
     "require": {
-        "php": "^8.2",
+        "php": "^8.4",
         "algolia/algoliasearch-client-php": "^4.0",
         "barryvdh/laravel-dompdf": "^3.1",
         "darkaonline/l5-swagger": "^9.0",
@@ -71,14 +71,9 @@
             "Composer\\Config::disableProcessTimeout",
             "npx concurrently -c \"#93c5fd,#c4b5fd,#fb7185,#fdba74\" \"php artisan serve\" \"php artisan queue:listen --tries=1\" \"php artisan pail --timeout=0\" \"npm run dev\" --names=server,queue,logs,vite"
         ],
-        "test": [
-            "@pint",
-            "@rector",
-            "@phpstan"
-        ],
-        "pint": "vendor/bin/pint",
-        "rector": "vendor/bin/rector",
-        "phpstan": "vendor/bin/phpstan analyse --configuration=phpstan.neon"
+        "test": "pest --testsuite=Unit,Feature",
+        "pint": "pint --test",
+        "rector": "rector process --dry-run"
     },
     "extra": {
         "laravel": {
@@ -86,7 +81,6 @@
         }
     },
     "config": {
-        "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,
         "allow-plugins": {
