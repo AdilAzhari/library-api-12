@@ -42,7 +42,29 @@ final class ReservationController extends Controller
             );
 
             return Inertia::render('Reservation/Index', [
-                'reservations' => $reservations->all(),
+                'reservations' => $reservations->through(function (Reservation $reservation): array {
+                    $active = $reservation->isActive();
+                    $ready = $active && $reservation->book_copy_id !== null;
+                    $position = null;
+                    if ($active && ! $ready && $reservation->book->copies()->exists()) {
+                        $position = 1 + $reservation->book->reservations()->active()->whereNull('book_copy_id')
+                            ->where(fn ($query) => $query->where('reserved_at', '<', $reservation->reserved_at)
+                                ->orWhere(fn ($tie) => $tie->where('reserved_at', $reservation->reserved_at)
+                                    ->where('id', '<', $reservation->id)))
+                            ->count();
+                    }
+
+                    return [
+                        ...$reservation->attributesToArray(),
+                        'book' => $reservation->book->only(['id', 'title', 'author', 'cover_image_url']),
+                        'is_active' => $active,
+                        'is_ready' => $ready,
+                        'is_fulfilled' => $reservation->isFulfilled(),
+                        'is_canceled' => $reservation->isCanceled(),
+                        'is_expired' => $reservation->isExpired(),
+                        'queue_position' => $position,
+                    ];
+                })->withQueryString(),
                 'filters' => $filters,
                 'sortBy' => $sortBy,
                 'sortOrder' => $sortOrder,
@@ -170,6 +192,13 @@ final class ReservationController extends Controller
                 ->back()
                 ->with('error', $e->getMessage());
         }
+    }
+
+    public function confirmPickup(Reservation $reservation): RedirectResponse
+    {
+        $this->reservationService->confirmPickup($reservation);
+
+        return redirect()->route('reservations.index')->with('success', 'Book pickup confirmed.');
     }
 
     /**

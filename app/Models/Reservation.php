@@ -13,7 +13,7 @@ final class Reservation extends Model
     use HasFactory;
 
     protected $fillable = [
-        'book_id', 'user_id', 'reserved_at',
+        'book_id', 'book_copy_id', 'user_id', 'reserved_at',
         'expires_at', 'fulfilled_by_borrow_id', 'canceled_at',
         'fulfilled_at',
     ];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\Book;
 use App\Models\Genre;
 use App\Models\User;
 use Exception;
@@ -19,7 +20,7 @@ final class RecommendationsController extends Controller
     /**
      * Display personalized recommendations
      */
-    public function index(Request $request): Response
+    public function index(Request $request): Response|\Illuminate\Http\RedirectResponse
     {
         try {
             $user = Auth::user();
@@ -127,7 +128,7 @@ final class RecommendationsController extends Controller
                 return collect();
             }
 
-            return App\Models\Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
+            return Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
                 ->whereIn('genre_id', $favoriteGenres)
                 ->where('status', 'available')
                 ->whereNotIn('id', $user->borrows()->pluck('book_id'))
@@ -148,7 +149,7 @@ final class RecommendationsController extends Controller
     private function getTrendingBooks(int $limit = 8): \Illuminate\Support\Collection
     {
         try {
-            return App\Models\Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
+            return Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
                 ->select('books.*', DB::raw('COUNT(borrows.id) as borrow_count'))
                 ->leftJoin('borrows', function ($join): void {
                     $join->on('books.id', '=', 'borrows.book_id')
@@ -176,12 +177,12 @@ final class RecommendationsController extends Controller
         try {
             if (! $user) {
                 // For guest users, get books from popular genres
-                $popularGenres = App\Models\Genre::query()->withCount('books')
+                $popularGenres = Genre::query()->withCount('books')
                     ->orderByDesc('books_count')
                     ->limit(3)
                     ->pluck('id');
 
-                return App\Models\Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
+                return Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
                     ->whereIn('genre_id', $popularGenres)
                     ->where('status', 'available')
                     ->orderByDesc('average_rating')
@@ -202,7 +203,7 @@ final class RecommendationsController extends Controller
                 return collect();
             }
 
-            return App\Models\Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
+            return Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
                 ->whereIn('genre_id', $favoriteGenres)
                 ->where('status', 'available')
                 ->whereNotIn('id', $user->borrows()->pluck('book_id'))
@@ -231,7 +232,7 @@ final class RecommendationsController extends Controller
                 return collect();
             }
 
-            $similarUsers = App\Models\User::query()->whereHas('borrows', function ($query) use ($userBooks): void {
+            $similarUsers = User::query()->whereHas('borrows', function ($query) use ($userBooks): void {
                 $query->whereIn('book_id', $userBooks);
             })
                 ->where('id', '!=', $user->id)
@@ -246,7 +247,7 @@ final class RecommendationsController extends Controller
                 return collect();
             }
 
-            return App\Models\Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
+            return Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
                 ->whereHas('borrows', function ($query) use ($similarUsers): void {
                     $query->whereIn('user_id', $similarUsers);
                 })
@@ -270,12 +271,10 @@ final class RecommendationsController extends Controller
     private function getHighRatedBooks(int $limit = 8): \Illuminate\Support\Collection
     {
         try {
-            return App\Models\Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
+            return Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
                 ->where('status', 'available')
                 ->where('average_rating', '>=', 4.5)
-                ->whereHas('reviews', function ($query): void {
-                    $query->havingRaw('COUNT(*) >= 3'); // At least 3 reviews
-                })
+                ->has('reviews', '>=', 3)
                 ->orderByDesc('average_rating')
                 ->orderByDesc('created_at')
                 ->limit($limit)
@@ -294,7 +293,7 @@ final class RecommendationsController extends Controller
     private function getRecentlyAddedPopular(int $limit = 8): \Illuminate\Support\Collection
     {
         try {
-            return App\Models\Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
+            return Book::query()->with(['activeBorrow', 'activeReservation', 'genre', 'reviews'])
                 ->where('created_at', '>=', now()->subDays(90))
                 ->where('status', 'available')
                 ->orderByDesc('average_rating')

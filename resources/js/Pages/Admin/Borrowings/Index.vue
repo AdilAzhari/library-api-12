@@ -1,5 +1,27 @@
 <template>
     <AdminLayout>
+        <section class="mb-6 rounded-lg border border-gray-200 bg-white p-4">
+            <form class="flex flex-wrap items-end gap-3" @submit.prevent="lookUpBarcode">
+                <label class="text-sm font-medium">
+                    Scan a return or pickup
+                    <input v-model.trim="barcode" maxlength="64" required class="mt-1 block rounded border-gray-300" />
+                </label>
+                <button type="submit" :disabled="lookingUp || scanAction.processing" class="rounded bg-slate-800 px-4 py-2 text-white">Find copy</button>
+            </form>
+            <p v-if="scanError" role="alert" class="mt-2 text-sm text-red-700">{{ scanError }}</p>
+            <div v-if="scanned" class="mt-3 text-sm" aria-live="polite">
+                <p>{{ scanned.title }} · {{ scanned.barcode }} · {{ scanned.condition }}</p>
+                <p v-if="scanned.member">Member {{ scanned.member }}</p>
+                <button v-if="scanned.action" type="button" :disabled="scanAction.processing" @click="confirmScan"
+                        class="mt-2 rounded bg-slate-800 px-4 py-2 text-white">
+                    {{ scanned.action === 'return' ? 'Confirm return' : 'Confirm pickup' }}
+                </button>
+                <p v-else>No active loan or pickup for this copy.</p>
+                <p v-if="Object.keys(scanAction.errors).length" role="alert" class="mt-2 text-red-700">
+                    {{ Object.values(scanAction.errors)[0] }}
+                </p>
+            </div>
+        </section>
         <div class="flex items-center justify-between mb-6">
             <h1 class="text-2xl font-bold text-gray-900">Borrowing Management</h1>
             <div class="flex space-x-2">
@@ -205,8 +227,8 @@
 </template>
 
 <script setup>
-import {computed, ref, watch} from 'vue';
-import {Link, router} from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Link, router, useForm } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
@@ -300,4 +322,45 @@ const exportCSV = () => {
     console.log('start_Date', props.filters.start_date);
     window.location.href = route('admin..reports.borrowings.export.csv') + '?' + params.toString();
 };
+
+const barcode = ref('');
+const scanned = ref(null);
+const scanError = ref('');
+const lookingUp = ref(false);
+const scanAction = useForm({ barcode: '' });
+
+async function lookUpBarcode() {
+    scanned.value = null;
+    scanError.value = '';
+    scanAction.clearErrors();
+    lookingUp.value = true;
+    try {
+        const url = route('admin.borrowings.scan', { barcode: barcode.value });
+        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!response.ok) {
+            scanError.value = response.status === 404 ? 'Barcode not found.' : 'Barcode lookup failed.';
+            return;
+        }
+        scanned.value = await response.json();
+    } catch {
+        scanError.value = 'Barcode lookup failed.';
+    } finally {
+        lookingUp.value = false;
+    }
+}
+
+function confirmScan() {
+    const { action, record_id, barcode: confirmedBarcode } = scanned.value;
+    const options = { preserveScroll: true, onSuccess: () => {
+        scanned.value = null;
+        barcode.value = '';
+    } };
+    scanAction.barcode = confirmedBarcode;
+    if (action === 'return') {
+        scanAction.put(route('admin.borrowings.return', record_id), options);
+    } else {
+        scanAction.post(route('admin.reservations.fulfill', record_id), options);
+    }
+}
+
 </script>

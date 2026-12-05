@@ -10,6 +10,12 @@
 
             <div class="bg-white shadow rounded-lg overflow-hidden">
                 <form @submit.prevent="submit">
+                    <div class="px-6 pt-4">
+                        <label for="barcode" class="block text-sm font-medium text-gray-700">Copy barcode</label>
+                        <input id="barcode" v-model="form.barcode" maxlength="64" class="mt-1 block rounded-md border-gray-300"
+                               placeholder="Scan or type the barcode">
+                        <p v-if="form.errors.barcode" class="mt-1 text-sm text-red-600">{{ form.errors.barcode }}</p>
+                    </div>
                     <div class="p-6 space-y-6">
                         <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                             <div>
@@ -93,6 +99,7 @@ const dueDate = twoWeeksLater.toISOString().split('T')[0];
 
 const form = useForm({
     book_id: '',
+    barcode: '',
     user_id: '',
     borrowed_at: today,
     due_date: dueDate

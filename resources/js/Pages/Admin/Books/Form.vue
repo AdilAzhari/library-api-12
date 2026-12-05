@@ -89,19 +89,63 @@
                         </button>
                     </div>
                 </form>
+                <section v-if="book" class="border-t border-gray-200 p-6" aria-labelledby="copies-heading">
+                    <h2 id="copies-heading" class="text-lg font-semibold text-gray-900">Physical copies</h2>
+                    <ul v-if="book.copies?.length" class="mt-3 space-y-1 text-sm text-gray-700">
+                        <li v-for="copy in book.copies" :key="copy.id">
+                            <span class="font-mono">{{ copy.barcode }}</span>
+                            <span v-if="copy.shelf_location"> · {{ copy.shelf_location }}</span>
+                            <select :value="copy.condition" :aria-label="`Condition for ${copy.barcode}`"
+                                    class="ml-3 rounded-md border-gray-300" @change="changeCondition(copy, $event.target.value)">
+                                <option value="circulating">Circulating</option>
+                                <option value="damaged">Damaged</option>
+                                <option value="lost">Lost</option>
+                                <option value="withdrawn">Withdrawn</option>
+                            </select>
+                        </li>
+                    </ul>
+                    <p v-else class="mt-2 text-sm text-gray-600">Register a barcode to track individual copies of this title.</p>
+                    <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="addCopy">
+                        <label class="text-sm">
+                            Barcode
+                            <input v-model="copyForm.barcode" required maxlength="64" class="mt-1 block rounded-md border-gray-300">
+                        </label>
+                        <label class="text-sm">
+                            Shelf location
+                            <input v-model="copyForm.shelf_location" maxlength="100" class="mt-1 block rounded-md border-gray-300">
+                        </label>
+                        <button :disabled="copyForm.processing" class="rounded-md bg-[#2c3e50] px-4 py-2 text-sm text-white">Register copy</button>
+                        <p v-if="copyForm.errors.barcode || copyForm.errors.shelf_location" class="w-full text-sm text-red-600">
+                            {{ copyForm.errors.barcode || copyForm.errors.shelf_location }}
+                        </p>
+                    </form>
+                </section>
             </div>
         </div>
     </AdminLayout>
 </template>
 
 <script setup>
-import { useForm } from '@inertiajs/vue3';
+import { router, useForm } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 
 const props = defineProps({
     book: Object,
     genres: Array
 });
+
+function changeCondition(copy, condition) {
+    router.patch(route('admin.books.copies.condition', [props.book.id, copy.id]), { condition }, { preserveScroll: true });
+}
+
+const copyForm = useForm({ barcode: '', shelf_location: '' });
+
+const addCopy = () => {
+    copyForm.post(route('admin.books.copies.store', props.book.id), {
+        preserveScroll: true,
+        onSuccess: () => copyForm.reset(),
+    });
+};
 
 const form = useForm({
     id: props.book?.id || null,

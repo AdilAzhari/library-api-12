@@ -61,6 +61,11 @@ final class Book extends Model
         return $this->hasMany(Borrow::class);
     }
 
+    public function copies(): HasMany
+    {
+        return $this->hasMany(BookCopy::class);
+    }
+
     public function reservations(): HasMany
     {
         return $this->hasMany(Reservation::class);
@@ -197,8 +202,11 @@ final class Book extends Model
     public function scopeAvailable($query)
     {
         return $query->where('status', BookStatus::AVAILABLE->value)
-            ->whereDoesntHave('activeBorrow')
-            ->whereDoesntHave('activeReservation');
+            ->where(fn ($query) => $query->whereHas('copies', fn ($copies) => $copies->circulating()
+                ->whereDoesntHave('borrows', fn ($loans) => $loans->active())
+                ->whereDoesntHave('reservations', fn ($holds) => $holds->active()))
+                ->orWhere(fn ($legacy) => $legacy->whereDoesntHave('copies')->whereDoesntHave('activeBorrow')
+                    ->whereDoesntHave('activeReservation')));
     }
 
     public function scopeBorrowed($query)

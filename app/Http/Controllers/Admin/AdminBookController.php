@@ -9,7 +9,10 @@ use App\Http\Requests\Admin\StoreBookRequest;
 use App\Http\Requests\Admin\UpdateBookRequest;
 use App\Models\Book;
 use App\Models\Genre;
+use App\Services\CopyCirculation;
 use Exception;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
@@ -106,9 +109,27 @@ final class AdminBookController extends Controller
     public function edit(Book $book)
     {
         return Inertia::render('Admin/Books/Form', [
-            'book' => $book->load('genre'),
+            'book' => $book->load(['genre', 'copies']),
             'genres' => Genre::all(),
         ]);
+    }
+
+    public function storeCopy(Request $request, Book $book, CopyCirculation $circulation): RedirectResponse
+    {
+        $circulation->addCopy($book, $request->validate([
+            'barcode' => ['required', 'string', 'max:64', 'unique:book_copies'],
+            'shelf_location' => ['nullable', 'string', 'max:100'],
+        ]));
+
+        return back()->with('success', 'Physical copy registered.');
+    }
+
+    public function updateCopyCondition(Request $request, Book $book, int $copy, CopyCirculation $circulation): RedirectResponse
+    {
+        $data = $request->validate(['condition' => ['required', \Illuminate\Validation\Rule::in(\App\Models\BookCopy::CONDITIONS)]]);
+        $circulation->updateCondition($book->copies()->findOrFail($copy), $data['condition']);
+
+        return back()->with('success', 'Copy condition updated.');
     }
 
     public function update(UpdateBookRequest $request, Book $book)

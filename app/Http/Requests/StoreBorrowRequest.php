@@ -13,6 +13,9 @@ final class StoreBorrowRequest extends FormRequest
         return [
             'book_id' => ['required', 'integer', 'exists:books,id'],
             'user_id' => ['required', 'integer', 'exists:users,id'],
+            'barcode' => ['nullable', 'string', 'max:64'],
+            'borrowed_at' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', 'after_or_equal:borrowed_at'],
         ];
     }
 

@@ -27,7 +27,7 @@
                 <div class="border-b border-[#d4c9a8]">
                     <nav class="flex space-x-8">
                         <button
-                            @click="activeStatus = null"
+                            @click="filterStatus(null)"
                             :class="{
                                 'border-b-2 border-amber-500 text-amber-600': activeStatus === null,
                                 'border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': activeStatus !== null
@@ -37,7 +37,7 @@
                             All Reservations
                         </button>
                         <button
-                            @click="activeStatus = 'active'"
+                            @click="filterStatus('active')"
                             :class="{
                                 'border-b-2 border-amber-500 text-amber-600': activeStatus === 'active',
                                 'border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': activeStatus !== 'active'
@@ -47,7 +47,7 @@
                             Active
                         </button>
                         <button
-                            @click="activeStatus = 'fulfilled'"
+                            @click="filterStatus('fulfilled')"
                             :class="{
                                 'border-b-2 border-amber-500 text-amber-600': activeStatus === 'fulfilled',
                                 'border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': activeStatus !== 'fulfilled'
@@ -57,7 +57,7 @@
                             Fulfilled
                         </button>
                         <button
-                            @click="activeStatus = 'expired'"
+                            @click="filterStatus('expired')"
                             :class="{
                                 'border-b-2 border-amber-500 text-amber-600': activeStatus === 'expired',
                                 'border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': activeStatus !== 'expired'
@@ -67,7 +67,7 @@
                             Expired
                         </button>
                         <button
-                            @click="activeStatus = 'canceled'"
+                            @click="filterStatus('canceled')"
                             :class="{
                                 'border-b-2 border-amber-500 text-amber-600': activeStatus === 'canceled',
                                 'border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': activeStatus !== 'canceled'
@@ -129,6 +129,7 @@
                             />
                         </div>
                         <div class="flex-grow">
+                            <p v-if="reservation.queue_position" class="mb-2 text-sm">Waitlist position {{ reservation.queue_position }}</p>
                             <!-- Status badge -->
                             <div class="mb-2">
                                 <span
@@ -188,12 +189,12 @@
                                 <div>Reserved:</div>
                                 <div class="text-right font-medium">{{ formatDate(reservation.reserved_at) }}</div>
 
-                                <div>Expires:</div>
+                                <div>{{ reservation.is_ready ? 'Pickup deadline' : 'Expires' }}</div>
                                 <div class="text-right font-medium" :class="{
                                     'text-red-600': reservation.is_expired && !reservation.is_fulfilled,
                                     'text-green-600': !reservation.is_expired
                                 }">
-                                    {{ formatDate(reservation.expires_at) }}
+                                    {{ reservation.is_ready ? new Date(reservation.expires_at).toLocaleString() : formatDate(reservation.expires_at) }}
                                 </div>
 
                                 <div v-if="reservation.fulfilled_at">Fulfilled:</div>
@@ -257,6 +258,11 @@
                     </div>
                 </div>
             </div>
+            <nav v-if="reservations.last_page > 1" aria-label="Reservation pages" class="mt-6 flex gap-4 items-center">
+                <Link v-if="reservations.prev_page_url" :href="reservations.prev_page_url">Previous</Link>
+                <span>Page {{ reservations.current_page }} of {{ reservations.last_page }}</span>
+                <Link v-if="reservations.next_page_url" :href="reservations.next_page_url">Next</Link>
+            </nav>
         </main>
 
         <!-- Footer -->
@@ -288,42 +294,29 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 
 const props = defineProps({
+    filters: { type: Object, default: () => ({}) },
     reservations: {
-        type: Array,
-        default: () => []
+        type: Object,
+        default: () => ({ data: [], links: [] })
     }
 });
 
-const activeStatus = ref(null);
+const activeStatus = computed(() => props.filters.status ?? null);
+const filterStatus = (status) => router.get(route('reservations.index'),
+    { ...props.filters, status: status ?? undefined }, { preserveScroll: true });
 const placeholderImage = '/api/placeholder/120/180';
 
-const filteredReservations = computed(() => {
-    if (!activeStatus.value) return props.reservations;
-
-    return props.reservations.filter(reservation => {
-        switch (activeStatus.value) {
-            case 'active':
-                return reservation.is_active && !reservation.is_expired && !reservation.is_canceled;
-            case 'fulfilled':
-                return reservation.is_fulfilled;
-            case 'expired':
-                return reservation.is_expired && !reservation.is_canceled;
-            case 'canceled':
-                return reservation.is_canceled;
-            default:
-                return true;
-        }
-    });
-});
+const filteredReservations = computed(() => props.reservations.data);
 
 const getStatusText = (reservation) => {
     if (reservation.is_fulfilled) return 'Fulfilled';
     if (reservation.is_canceled) return 'Canceled';
     if (reservation.is_expired) return 'Expired';
+    if (reservation.is_ready) return 'Ready for pickup';
     if (reservation.is_active) return 'Active';
     return 'Unknown';
 };
@@ -345,14 +338,9 @@ const formatDate = (dateString) => {
     });
 };
 
-const cancelReservation = async (reservationId) => {
-    if (confirm('Are you sure you want to cancel this reservation?')) {
-        try {
-            await router.delete(`/reservations/${reservationId}`);
-            router.reload({ only: ['reservations'] });
-        } catch (error) {
-            console.error('Failed to cancel reservation:', error);
-        }
+const cancelReservation = (reservationId) => {
+    if (confirm('Cancel this reservation?')) {
+        router.delete(route('reservations.cancel', reservationId), { preserveScroll: true });
     }
 };
 

@@ -177,6 +177,10 @@ final class BookService
                     ->lockForUpdate()
                     ->findOrFail($dto->bookId);
 
+                if ($book->copies()->exists()) {
+                    return app(CopyCirculation::class)->reserve($book, $dto);
+                }
+
                 // Check if user already has an active reservation for this book
                 $existingReservation = Reservation::query()->activeForUser($dto->userId, $dto->bookId)->first();
 
@@ -253,6 +257,10 @@ final class BookService
                     ->lockForUpdate()
                     ->findOrFail($dto->bookId);
 
+                if ($book->copies()->exists()) {
+                    return app(CopyCirculation::class)->checkout($dto);
+                }
+
                 $user = User::query()->findOrFail($dto->userId);
 
                 // Check if user already has an active borrow for this book
@@ -328,12 +336,13 @@ final class BookService
      */
     private function shouldUseTypesense(array $filters): bool
     {
-        return ! empty($filters['search']) ||
-               ! empty($filters['author']) ||
-               ! empty($filters['isbn']) ||
-               ! empty($filters['year_from']) ||
-               ! empty($filters['year_to']) ||
-               ! empty($filters['min_rating']);
+        return config('scout.driver') === 'typesense'
+            && (! empty($filters['search'])
+                || ! empty($filters['author'])
+                || ! empty($filters['isbn'])
+                || ! empty($filters['year_from'])
+                || ! empty($filters['year_to'])
+                || ! empty($filters['min_rating']));
     }
 
     private function searchWithTypesense(array $filters, int $perPage): LengthAwarePaginator
@@ -399,13 +408,19 @@ final class BookService
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status));
 
         // Apply advanced filters (fallback for when not using Typesense)
+        $query->when($filters['search'] ?? null, function ($query, $search): void {
+            $term = "%{$search}%";
+            $query->where(function ($query) use ($term): void {
+                $query->where('title', 'like', $term)
+                    ->orWhere('author', 'like', $term)
+                    ->orWhere('ISBN', 'like', $term);
+            });
+        });
         $query->when($filters['year_from'] ?? null, fn ($q, $year) => $q->where('publication_year', '>=', $year))
             ->when($filters['year_to'] ?? null, fn ($q, $year) => $q->where('publication_year', '<=', $year))
-            ->when($filters['min_rating'] ?? null, fn ($q, $rating) => $q->whereHas('reviews', function ($subQ) use ($rating): void {
-                $subQ->havingRaw('AVG(rating) >= ?', [$rating]);
-            }))
+            ->when($filters['min_rating'] ?? null, fn ($q, $rating) => $q->where('average_rating', '>=', $rating))
             ->when($filters['author'] ?? null, fn ($q, $author) => $q->where('author', 'LIKE', "%{$author}%"))
-            ->when($filters['isbn'] ?? null, fn ($q, $isbn) => $q->where('isbn', 'LIKE', "%{$isbn}%"));
+            ->when($filters['isbn'] ?? null, fn ($q, $isbn) => $q->where('ISBN', 'LIKE', "%{$isbn}%"));
 
         // Apply sorting
         if (! empty($filters['sort'])) {

@@ -8,7 +8,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 
 beforeEach(function (): void {
-    $this->user = App\Models\User::factory()->create(['role' => 'User']);
+    $this->user = App\Models\User::factory()->create(['role' => 'Librarian']);
     $this->token = $this->user->createToken('test-token')->plainTextToken;
 });
 
@@ -56,6 +56,7 @@ it('shows a book', function (): void {
 
     $response = $this->getJson("/api/public/v1/books/$book->id", [
         'Authorization' => 'Bearer '.$this->token,
+        'Accept-Language' => 'en-US,en;q=0.9',
     ]);
 
     $response->assertStatus(200)

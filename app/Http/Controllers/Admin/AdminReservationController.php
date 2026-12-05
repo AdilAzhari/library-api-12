@@ -8,6 +8,7 @@ use App\Enum\BookStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Borrow;
 use App\Models\Reservation;
+use App\Services\ReservationService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -65,8 +66,15 @@ final class AdminReservationController extends Controller
         ]);
     }
 
-    public function fulfill(Reservation $reservation): RedirectResponse
+    public function fulfill(Reservation $reservation, ReservationService $service, \Illuminate\Http\Request $request): RedirectResponse
     {
+        if ($reservation->book()->whereHas('copies')->exists()) {
+            $data = $request->validate(['barcode' => ['nullable', 'string', 'max:64']]);
+            $service->confirmPickup($reservation, $data['barcode'] ?? null);
+
+            return back()->with('success', 'Reservation fulfilled successfully');
+        }
+
         $borrowing = Borrow::query()->create([
             'book_id' => $reservation->book_id,
             'user_id' => $reservation->user_id,
@@ -80,13 +88,19 @@ final class AdminReservationController extends Controller
         ]);
 
         // Update book status
-        $reservation->book->update(['status' => BookStatus::AVAILABLE->value]);
+        $reservation->book->update(['status' => BookStatus::BORROWED->value]);
 
         return back()->with('success', 'Reservation fulfilled successfully');
     }
 
-    public function cancel(Reservation $reservation): RedirectResponse
+    public function cancel(Reservation $reservation, ReservationService $service): RedirectResponse
     {
+        if ($reservation->book()->whereHas('copies')->exists()) {
+            $service->cancelReservation($reservation->id, $reservation->user_id);
+
+            return back()->with('success', 'Reservation canceled successfully');
+        }
+
         $reservation->update([
             'canceled_at' => now(),
         ]);

@@ -32,10 +32,8 @@ final class ReservationController extends Controller
 
         try {
             $dto = new ReserveBookDTO(
-                bookId: $request->input('book_id'),
-                userId: $request->input('user_id'),
-                reserved_at: $request->input('reserved_at') ?? null,
-                fulfilled_at: $request->input('fulfilled_at') ?? null,
+                bookId: (int) $request->input('book_id'),
+                userId: $request->user()->id,
             );
 
             $reservation = $this->reservationService->reserveBook($dto);
@@ -147,8 +145,8 @@ final class ReservationController extends Controller
         try {
             $user = Auth::user();
             $readyReservations = $user->reservations()
-                ->whereNull('fulfilled_by_borrow_id')
-                ->whereNull('canceled_at')
+                ->active()
+                ->whereNotNull('book_copy_id')
                 ->with(['book.genre'])
                 ->orderBy('created_at')
                 ->get()

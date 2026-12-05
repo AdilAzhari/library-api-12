@@ -8,6 +8,7 @@ use App\Http\Controllers\GenreController;
 use App\Http\Controllers\NewReleasesController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RecommendationsController;
+use App\Http\Controllers\ReviewController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -38,7 +39,7 @@ Route::get('/recommendations', [RecommendationsController::class, 'index'])->nam
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::post('/books/{book}/borrow', [BookController::class, 'borrow'])->name('books.borrow');
     Route::post('/books/{book}/reserve', [BookController::class, 'reserve'])->name('books.reserve');
-    Route::post('/books/{book}/reviews', [BookController::class, 'review'])->name('books.reviews.store');
+    Route::post('/books/{book}/reviews', [ReviewController::class, 'store'])->name('books.reviews.store');
 });
 
 require __DIR__.'/auth.php';

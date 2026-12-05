@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\DTO\ReserveBookDTO;
+use App\DTO\BorrowBookDTO;
 use App\Events\ReservationCancelled;
 use App\Events\ReservationCreated;
 use App\Models\Book;
+use App\Models\Borrow;
 use App\Models\Reservation;
 use App\Models\User;
 use Exception;
@@ -32,17 +34,16 @@ final class ReservationService
      */
     public function reserveBook(ReserveBookDTO $dto): Reservation
     {
-        try {
-            return Reservation::query()->create([
-                'book_id' => $dto->bookId,
-                'user_id' => auth()->user()->id,
-                'reserved_at' => now(),
-                'fulfilled_at' => null,
-            ]);
-        } catch (Exception $e) {
-            Log::error('Error reserving book: '.$e->getMessage());
-            throw new Exception('Failed to reserve book. Please try again.');
-        }
+        return $this->createReservation($dto);
+    }
+
+    public function confirmPickup(Reservation $reservation, ?string $barcode = null): Borrow
+    {
+        return app(CopyCirculation::class)->checkout(
+            new BorrowBookDTO($reservation->book_id, $reservation->user_id),
+            barcode: $barcode,
+            reservationId: $reservation->id,
+        );
     }
 
     /**
@@ -135,8 +136,7 @@ final class ReservationService
     ): LengthAwarePaginator {
         try {
             $query = Reservation::with(['book.activeBorrow', 'book.activeReservation', 'borrowing'])
-                ->where('user_id', $userId)
-                ->whereNull('canceled_at');
+                ->where('user_id', $userId);
 
             // Apply status filter
             if (isset($filters['status'])) {
@@ -144,6 +144,7 @@ final class ReservationService
                     'active' => $query->active(),
                     'expired' => $query->expired(),
                     'fulfilled' => $query->fulfilled(),
+                    'canceled' => $query->whereNotNull('canceled_at'),
                     default => null,
                 };
             }
@@ -203,7 +204,10 @@ final class ReservationService
     {
         return DB::transaction(function () use ($dto) {
             try {
-                $book = Book::query()->findOrFail($dto->bookId);
+                $book = Book::query()->lockForUpdate()->findOrFail($dto->bookId);
+                if ($book->copies()->exists()) {
+                    return app(CopyCirculation::class)->reserve($book, $dto);
+                }
                 $user = User::Query()->findOrFail($dto->userId);
 
                 // Check book availability
@@ -247,10 +251,13 @@ final class ReservationService
     {
         DB::transaction(function () use ($reservationId, $userId): void {
             try {
+                $bookId = Reservation::query()->whereKey($reservationId)->where('user_id', $userId)->value('book_id');
+                $book = Book::query()->lockForUpdate()->findOrFail($bookId);
                 $reservation = Reservation::query()->where('id', $reservationId)
                     ->where('user_id', $userId)
-                    ->whereNull('fulfilled_by_borrowing_id')
+                    ->whereNull('fulfilled_by_borrow_id')
                     ->whereNull('canceled_at')
+                    ->lockForUpdate()
                     ->firstOrFail();
 
                 // Only allow cancellation if reservation is still active
@@ -260,8 +267,10 @@ final class ReservationService
 
                 $reservation->update([
                     'canceled_at' => now(),
-                    'canceled_by' => $userId,
                 ]);
+                if ($book->copies()->exists()) {
+                    app(CopyCirculation::class)->refreshHolds($book);
+                }
 
                 // Trigger event
                 event(new ReservationCancelled($reservation));
