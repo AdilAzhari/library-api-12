@@ -155,6 +155,26 @@ to check out that copy. If every copy is out, members can join the reservation
 queue. Returning a copy holds it for the earliest eligible request. Staff can
 complete pickup under **Admin → Reservations**.
 
+Staff can set a copy's condition on the book edit screen. Damaged, lost, and
+withdrawn copies are excluded from checkout and hold assignment. If a copy
+already has a hold, its member keeps their place in the waitlist and can
+receive another copy. Use **Scan a return or pickup** under Admin →
+Borrowings to look up the active loan or hold by barcode and confirm the
+action. Members can check their queue position, pickup deadline, and
+reservation history under **My Reservations**.
+
+To try the workflow in a local database, run:
+
+```bash
+php artisan migrate
+php artisan db:seed --class=CopyCirculationDemoSeeder
+```
+
+Sign in as `library-demo-0@example.test` with the demo password `password`
+and scan `DEMO-001` to return it. Scan it again to preview the first member's
+pickup. Sign in as `library-demo-3@example.test` or
+`library-demo-4@example.test` with the same password to see the member view.
+
 Run the Laravel scheduler (locally, `php artisan schedule:work`) to release
 expired holds and move the queue forward without waiting for a checkout. The
 local mailer writes pickup messages to the log. For delivery in a deployed

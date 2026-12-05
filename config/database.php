@@ -39,7 +39,9 @@ return [
             'database' => env('DB_DATABASE', database_path('database.sqlite')),
             'prefix' => '',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
-            'busy_timeout' => null,
+            // Acquire the SQLite write lock before circulation reads its inventory.
+            'busy_timeout' => 5000,
+            'transaction_mode' => 'IMMEDIATE',
             'journal_mode' => null,
             'synchronous' => null,
         ],

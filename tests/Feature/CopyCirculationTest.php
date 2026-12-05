@@ -79,3 +79,53 @@ it('gives an expired hold to the next member and rejects the previous holder', f
     expect($firstHold->fresh()->fulfilled_by_borrow_id)->toBeNull();
     expect($secondHold->fresh()->fulfilled_by_borrow_id)->toBe($loan->id);
 });
+
+
+it('reassigns a damaged hold and supports barcode pickup and return', function (): void {
+    Notification::fake();
+    $circulation = app(CopyCirculation::class);
+    $book = Book::factory()->available()->create();
+    $first = $circulation->addCopy($book, ['barcode' => 'DAMAGED-01']);
+    $second = $circulation->addCopy($book, ['barcode' => 'DAMAGED-02']);
+    $member = User::factory()->create(['role' => UserRoles::USER]);
+    $hold = $circulation->reserve($book, new ReserveBookDTO($book->id, $member->id));
+    expect($hold->book_copy_id)->toBe($first->id);
+
+    $this->actingAs(User::factory()->create(['role' => UserRoles::ADMIN]));
+    $this->patch(route('admin.books.copies.condition', [$book, $first]), ['condition' => 'damaged'])
+        ->assertSessionHasNoErrors();
+    expect($hold->fresh()->book_copy_id)->toBe($second->id);
+
+    $this->getJson(route('admin.borrowings.scan', ['barcode' => $second->barcode]))
+        ->assertOk()->assertJsonPath('action', 'pickup')->assertJsonPath('record_id', $hold->id);
+    $this->post(route('admin.reservations.fulfill', $hold), ['barcode' => $first->barcode])
+        ->assertSessionHasErrors('barcode');
+    $this->post(route('admin.reservations.fulfill', $hold), ['barcode' => $second->barcode])
+        ->assertSessionHasNoErrors();
+
+    $loanId = $hold->fresh()->fulfilled_by_borrow_id;
+    $this->getJson(route('admin.borrowings.scan', ['barcode' => $second->barcode]))
+        ->assertOk()->assertJsonPath('action', 'return')->assertJsonPath('record_id', $loanId);
+    $this->put(route('admin.borrowings.return', $loanId))->assertSessionHasNoErrors();
+
+    $this->patch(route('admin.books.copies.condition', [$book, $second]), ['condition' => 'withdrawn'])
+        ->assertSessionHasNoErrors();
+    expect(Book::query()->available()->whereKey($book->id)->exists())->toBeFalse();
+    expect(fn () => $circulation->checkout(new BorrowBookDTO($book->id, $member->id)))
+        ->toThrow(ValidationException::class);
+});
+
+it('shows the member their place in line and keeps canceled history', function (): void {
+    $this->seed(\Database\Seeders\CopyCirculationDemoSeeder::class);
+    $this->seed(\Database\Seeders\CopyCirculationDemoSeeder::class);
+    $member = User::query()->where('email', 'library-demo-4@example.test')->firstOrFail();
+
+    $this->actingAs($member)->get(route('reservations.index'))->assertInertia(fn ($page) => $page
+        ->component('Reservation/Index')
+        ->has('reservations.data', 1)
+        ->where('reservations.data.0.queue_position', 2));
+    $this->delete(route('reservations.cancel', $member->reservations()->firstOrFail()))
+        ->assertRedirect(route('reservations.index'));
+    $this->get(route('reservations.index', ['status' => 'canceled']))->assertInertia(fn ($page) => $page
+        ->has('reservations.data', 1)->where('reservations.data.0.is_canceled', true));
+});

@@ -37,10 +37,11 @@ final class ReservationService
         return $this->createReservation($dto);
     }
 
-    public function confirmPickup(Reservation $reservation): Borrow
+    public function confirmPickup(Reservation $reservation, ?string $barcode = null): Borrow
     {
         return app(CopyCirculation::class)->checkout(
             new BorrowBookDTO($reservation->book_id, $reservation->user_id),
+            barcode: $barcode,
             reservationId: $reservation->id,
         );
     }
@@ -135,8 +136,7 @@ final class ReservationService
     ): LengthAwarePaginator {
         try {
             $query = Reservation::with(['book.activeBorrow', 'book.activeReservation', 'borrowing'])
-                ->where('user_id', $userId)
-                ->whereNull('canceled_at');
+                ->where('user_id', $userId);
 
             // Apply status filter
             if (isset($filters['status'])) {
@@ -144,6 +144,7 @@ final class ReservationService
                     'active' => $query->active(),
                     'expired' => $query->expired(),
                     'fulfilled' => $query->fulfilled(),
+                    'canceled' => $query->whereNotNull('canceled_at'),
                     default => null,
                 };
             }

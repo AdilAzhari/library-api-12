@@ -35,6 +35,22 @@ final class CopyCirculation
         });
     }
 
+    public function updateCondition(BookCopy $copy, string $condition): void
+    {
+        DB::transaction(function () use ($copy, $condition): void {
+            $book = Book::query()->lockForUpdate()->findOrFail($copy->book_id);
+            $copy = $book->copies()->findOrFail($copy->id);
+            $copy->condition = $condition;
+            $copy->save();
+
+            if ($condition !== 'circulating') {
+                $copy->reservations()->active()->update(['book_copy_id' => null]);
+            }
+
+            $this->refreshHolds($book);
+        });
+    }
+
     public function reserve(Book $book, ReserveBookDTO $dto): Reservation
     {
         return DB::transaction(function () use ($book, $dto): Reservation {
@@ -76,7 +92,7 @@ final class CopyCirculation
                 throw ValidationException::withMessages(['book_id' => 'This reservation is not ready for pickup.']);
             }
 
-            $copies = $book->copies()->whereDoesntHave('borrows', fn ($query) => $query->active());
+            $copies = $book->copies()->circulating()->whereDoesntHave('borrows', fn ($query) => $query->active());
             if ($hold) {
                 $copies->whereKey($hold->book_copy_id);
             } else {
@@ -100,7 +116,7 @@ final class CopyCirculation
             event(new BookBorrowed($borrow));
 
             return $borrow->load('book', 'user');
-        });
+        }, attempts: 5);
     }
 
     // The caller holds the title row lock while changing loan or reservation state.
@@ -108,7 +124,7 @@ final class CopyCirculation
     {
         $book->reservations()->expired()->whereNotNull('book_copy_id')->update(['book_copy_id' => null]);
 
-        $copies = $book->copies()->whereDoesntHave('borrows', fn ($query) => $query->active())
+        $copies = $book->copies()->circulating()->whereDoesntHave('borrows', fn ($query) => $query->active())
             ->whereDoesntHave('reservations', fn ($query) => $query->active())->orderBy('id')->get();
         $waiting = $book->reservations()->active()->whereNull('book_copy_id')
             ->whereNotIn('user_id', $book->borrows()->active()->select('user_id'))

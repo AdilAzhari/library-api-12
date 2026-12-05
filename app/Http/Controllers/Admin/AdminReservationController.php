@@ -66,10 +66,11 @@ final class AdminReservationController extends Controller
         ]);
     }
 
-    public function fulfill(Reservation $reservation, ReservationService $service): RedirectResponse
+    public function fulfill(Reservation $reservation, ReservationService $service, \Illuminate\Http\Request $request): RedirectResponse
     {
         if ($reservation->book()->whereHas('copies')->exists()) {
-            $service->confirmPickup($reservation);
+            $data = $request->validate(['barcode' => ['nullable', 'string', 'max:64']]);
+            $service->confirmPickup($reservation, $data['barcode'] ?? null);
 
             return back()->with('success', 'Reservation fulfilled successfully');
         }

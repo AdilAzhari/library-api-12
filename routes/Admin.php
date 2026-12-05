@@ -23,6 +23,7 @@ Route::prefix('admin')->as('admin.')
                 Route::delete('/', 'destroy')->name('.destroy');
             });
 
+        Route::get('/borrowings/scan', [AdminBorrowingController::class, 'scan'])->name('borrowings.scan');
         Route::resource('/borrowings', AdminBorrowingController::class)->except(['edit', 'update']);
         Route::controller(AdminBorrowingController::class)
             ->prefix('borrowings/{borrowing}')
@@ -45,6 +46,7 @@ Route::prefix('admin')->as('admin.')
 
         // Books
         Route::resource('/books', AdminBookController::class)->except(['show']);
+        Route::patch('/books/{book}/copies/{copy}/condition', [AdminBookController::class, 'updateCopyCondition'])->name('books.copies.condition');
         Route::post('/books/{book}/copies', [AdminBookController::class, 'storeCopy'])->name('books.copies.store');
 
         // Borrowings

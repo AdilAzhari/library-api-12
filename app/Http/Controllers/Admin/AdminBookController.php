@@ -124,6 +124,14 @@ final class AdminBookController extends Controller
         return back()->with('success', 'Physical copy registered.');
     }
 
+    public function updateCopyCondition(Request $request, Book $book, int $copy, CopyCirculation $circulation): RedirectResponse
+    {
+        $data = $request->validate(['condition' => ['required', \Illuminate\Validation\Rule::in(\App\Models\BookCopy::CONDITIONS)]]);
+        $circulation->updateCondition($book->copies()->findOrFail($copy), $data['condition']);
+
+        return back()->with('success', 'Copy condition updated.');
+    }
+
     public function update(UpdateBookRequest $request, Book $book)
     {
         Log::info('AdminBookController::update - Starting book update', [

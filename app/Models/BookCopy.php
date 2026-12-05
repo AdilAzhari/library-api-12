@@ -10,6 +10,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class BookCopy extends Model
 {
+    public const CONDITIONS = ['circulating', 'damaged', 'lost', 'withdrawn'];
+
+    public function scopeCirculating($query)
+    {
+        return $query->where('condition', 'circulating');
+    }
+
     protected $fillable = ['barcode', 'shelf_location'];
 
     public function book(): BelongsTo

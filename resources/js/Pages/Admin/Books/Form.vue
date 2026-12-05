@@ -95,6 +95,13 @@
                         <li v-for="copy in book.copies" :key="copy.id">
                             <span class="font-mono">{{ copy.barcode }}</span>
                             <span v-if="copy.shelf_location"> · {{ copy.shelf_location }}</span>
+                            <select :value="copy.condition" :aria-label="`Condition for ${copy.barcode}`"
+                                    class="ml-3 rounded-md border-gray-300" @change="changeCondition(copy, $event.target.value)">
+                                <option value="circulating">Circulating</option>
+                                <option value="damaged">Damaged</option>
+                                <option value="lost">Lost</option>
+                                <option value="withdrawn">Withdrawn</option>
+                            </select>
                         </li>
                     </ul>
                     <p v-else class="mt-2 text-sm text-gray-600">Register a barcode to track individual copies of this title.</p>
@@ -119,13 +126,17 @@
 </template>
 
 <script setup>
-import { useForm } from '@inertiajs/vue3';
+import { router, useForm } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 
 const props = defineProps({
     book: Object,
     genres: Array
 });
+
+function changeCondition(copy, condition) {
+    router.patch(route('admin.books.copies.condition', [props.book.id, copy.id]), { condition }, { preserveScroll: true });
+}
 
 const copyForm = useForm({ barcode: '', shelf_location: '' });
 

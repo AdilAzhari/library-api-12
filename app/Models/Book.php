@@ -202,8 +202,10 @@ final class Book extends Model
     public function scopeAvailable($query)
     {
         return $query->where('status', BookStatus::AVAILABLE->value)
-            ->where(fn ($query) => $query->whereHas('copies')
-                ->orWhere(fn ($legacy) => $legacy->whereDoesntHave('activeBorrow')
+            ->where(fn ($query) => $query->whereHas('copies', fn ($copies) => $copies->circulating()
+                ->whereDoesntHave('borrows', fn ($loans) => $loans->active())
+                ->whereDoesntHave('reservations', fn ($holds) => $holds->active()))
+                ->orWhere(fn ($legacy) => $legacy->whereDoesntHave('copies')->whereDoesntHave('activeBorrow')
                     ->whereDoesntHave('activeReservation')));
     }
 

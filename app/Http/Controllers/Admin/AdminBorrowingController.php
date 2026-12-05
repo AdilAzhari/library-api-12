@@ -10,6 +10,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreBorrowRequest;
 use App\Models\Book;
 use App\Models\Borrow;
+use App\Models\BookCopy;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use App\Models\User;
 use App\Services\BorrowingService;
 use App\Services\CopyCirculation;
@@ -19,6 +22,25 @@ use Illuminate\Validation\ValidationException;
 
 final class AdminBorrowingController extends Controller
 {
+    public function scan(Request $request): JsonResponse
+    {
+        $data = $request->validate(['barcode' => ['required', 'string', 'max:64']]);
+        $copy = BookCopy::query()->with('book:id,title')->where('barcode', $data['barcode'])->firstOrFail();
+        $loan = $copy->borrows()->active()->with('user:id,name')->first();
+        $hold = $loan || $copy->condition !== 'circulating'
+            ? null
+            : $copy->reservations()->active()->with('user:id,name')->first();
+
+        return response()->json([
+            'barcode' => $copy->barcode,
+            'title' => $copy->book->title,
+            'condition' => $copy->condition,
+            'action' => $loan ? 'return' : ($hold ? 'pickup' : null),
+            'record_id' => ($loan ?? $hold)?->id,
+            'member' => ($loan ?? $hold)?->user?->name,
+        ]);
+    }
+
     public function index()
     {
         $searchQuery = request()->search;
