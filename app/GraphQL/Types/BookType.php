@@ -34,6 +34,7 @@ final class BookType extends GraphQLType
             'status' => [
                 'type' => Type::string(),
                 'description' => 'Availability status (available/reserved/borrowed)',
+                'resolve' => fn (Book $book): ?string => $book->status?->value,
             ],
         ];
     }

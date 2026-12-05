@@ -380,7 +380,7 @@ library-api-12/
 
 ### Authentication
 
-All API endpoints require authentication using Laravel Sanctum tokens:
+Protected REST endpoints use Laravel Sanctum tokens:
 
 ```bash
 # Login and get token
@@ -393,6 +393,22 @@ POST /api/auth/login
 # Use token in subsequent requests
 Authorization: Bearer your-token-here
 ```
+
+### GraphQL catalog
+
+Send catalog queries to `/graphql`. The `books` query is public and accepts
+optional `id` and `status` filters. When both are supplied, a book must match both.
+
+```bash
+curl http://localhost:8000/graphql \
+  -H 'Content-Type: application/json' \
+  --data '{"query":"query ($status: String) { books(status: $status) { id title author status } }","variables":{"status":"available"}}'
+```
+
+Staff with permission to create books can send the `createBook` mutation
+using POST with a Sanctum bearer token. It takes `title`, `author`,
+`publication_year`, and an existing `genre_id`. Use the web or REST routes
+for loans and reservations.
 
 ### Core Endpoints
 

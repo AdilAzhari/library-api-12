@@ -59,3 +59,56 @@ it('limits GraphQL book creation to authorized staff', function (): void {
         ->assertJsonPath('data.createBook.title', $title);
     $this->assertDatabaseHas('books', ['title' => $title, 'genre_id' => $genre->id]);
 });
+
+it('returns GraphQL books with no filters and combines optional filters', function (): void {
+    $available = Book::factory()->available()->create();
+    $borrowed = Book::factory()->borrowed()->create();
+    $query = 'query ($id: Int, $status: String) {
+        books(id: $id, status: $status) { id status }
+    }';
+
+    foreach ([
+        [[], [$available->id, $borrowed->id]],
+        [['id' => $available->id], [$available->id]],
+        [['status' => 'borrowed'], [$borrowed->id]],
+        [['id' => $borrowed->id, 'status' => 'borrowed'], [$borrowed->id]],
+        [['id' => $available->id, 'status' => 'borrowed'], []],
+    ] as [$variables, $expectedIds]) {
+        $payload = ['query' => $query];
+        if ($variables !== []) {
+            $payload['variables'] = $variables;
+        }
+
+        $response = $this->postJson('/graphql', $payload)->assertOk();
+        $errors = $response->json('errors') ?? [];
+        expect($errors)->toBe([], $errors[0]['extensions']['debugMessage'] ?? $errors[0]['message'] ?? '');
+        $books = $response->json('data.books');
+        expect(array_column($books, 'id'))->toBe($expectedIds);
+        foreach ($books as $book) {
+            expect($book['status'])->toBe($book['id'] === $available->id ? 'available' : 'borrowed');
+        }
+    }
+});
+
+it('authenticates GraphQL writes with Sanctum and requires POST', function (): void {
+    $genre = Genre::factory()->create();
+    $query = 'mutation {
+        createBook(title: "GraphQL token fixture", author: "Demo Author", publication_year: 2024, genre_id: '.$genre->id.') { title }
+    }';
+
+    $member = User::factory()->create(['role' => UserRoles::USER]);
+    $this->postJson('/graphql', ['query' => $query], [
+        'Authorization' => 'Bearer '.$member->createToken('graphql')->plainTextToken,
+    ])->assertJsonStructure(['errors']);
+    $this->assertDatabaseMissing('books', ['title' => 'GraphQL token fixture']);
+
+    app('auth')->forgetGuards();
+    $staff = User::factory()->create(['role' => UserRoles::LIBRARIAN]);
+    $headers = ['Authorization' => 'Bearer '.$staff->createToken('graphql')->plainTextToken];
+    $this->getJson('/graphql?'.http_build_query(['query' => $query]), $headers)
+        ->assertJsonPath('errors.0.message', 'Use POST to create a book.');
+    $this->assertDatabaseMissing('books', ['title' => 'GraphQL token fixture']);
+
+    $this->postJson('/graphql', ['query' => $query], $headers)
+        ->assertJsonPath('data.createBook.title', 'GraphQL token fixture');
+});

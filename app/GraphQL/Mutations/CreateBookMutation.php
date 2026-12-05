@@ -6,6 +6,8 @@ namespace App\GraphQL\Mutations;
 
 use App\Models\Book;
 use GraphQL\Type\Definition\Type;
+use GraphQL\Error\UserError;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Rebing\GraphQL\Support\Facades\GraphQL;
@@ -47,7 +49,11 @@ final class CreateBookMutation extends Mutation
 
     public function resolve($root, $args)
     {
-        Gate::authorize('create', Book::class);
+        if (! request()->isMethod('POST')) {
+            throw new UserError('Use POST to create a book.');
+        }
+
+        Gate::forUser(Auth::guard('sanctum')->user())->authorize('create', Book::class);
 
         $book = Validator::make($args, [
             'title' => ['required', 'string', 'max:255'],

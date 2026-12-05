@@ -7,7 +7,6 @@ namespace App\GraphQL\Queries;
 use App\Models\Book;
 use GraphQL\Type\Definition\Type;
 use Illuminate\Database\Eloquent\Collection;
-use LaravelIdea\Helper\App\Models\_IH_Book_C;
 use Rebing\GraphQL\Support\Facades\GraphQL;
 use Rebing\GraphQL\Support\Query;
 
@@ -19,7 +18,7 @@ final class BooksQuery extends Query
 
     public function type(): Type
     {
-        return Type::listOf(GraphQL::type('Book')); // Returns a list of BookType
+        return Type::listOf(GraphQL::type('Book'));
     }
 
     public function args(): array
@@ -38,16 +37,12 @@ final class BooksQuery extends Query
         ];
     }
 
-    public function resolve($args): Collection|array|_IH_Book_C
+    public function resolve(mixed $root, array $args): Collection
     {
-        if (isset($args['id'])) {
-            return Book::query()->where('id', $args['id'])->get();
-        }
-
-        if (isset($args['status'])) {
-            return Book::query()->where('status', $args['status'])->get();
-        }
-
-        return App\Models\Book::query()->all(); // Return all books if no filters
+        return Book::query()
+            ->when(isset($args['id']), fn ($query) => $query->whereKey($args['id']))
+            ->when(isset($args['status']), fn ($query) => $query->where('status', $args['status']))
+            ->orderBy('id')
+            ->get();
     }
 }
